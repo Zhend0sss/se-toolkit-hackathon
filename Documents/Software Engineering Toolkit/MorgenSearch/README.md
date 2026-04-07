@@ -172,3 +172,7 @@ curl -X POST "http://localhost:8000/admin/sync-lyrics?limit=50&force=true"
 docker compose down
 docker compose down -v
 ```
+
+## License
+
+This project is open-source under the MIT License. See the [LICENSE](LICENSE) file for details.
