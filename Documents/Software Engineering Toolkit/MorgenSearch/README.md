@@ -1,142 +1,174 @@
 # MorgenSearch
 
-Локальный сервис с Telegram-ботом, который принимает слово или строку и возвращает названия песен исполнителя Morgenshtern, где встречается введенный фрагмент.
+A Telegram bot and backend service for finding Morgenshtern tracks by a word or lyric fragment.
 
-Стек и обязательные компоненты:
+## Demo
 
-- bot: Telegram Bot (python-telegram-bot)
-- backend: FastAPI
-- postgres: PostgreSQL
-- pgAdmin: web UI для наблюдения за БД
-- orchestration: Docker Compose (3 контейнера)
+Add 2-3 product screenshots here (for example: bot chat, backend response, pgAdmin with the songs table).
 
-## Структура
+Markdown example:
 
-```
-.
-├── backend/
-│   ├── app/main.py
-│   ├── Dockerfile
-│   └── requirements.txt
-├── bot/
-│   ├── bot.py
-│   ├── Dockerfile
-│   └── requirements.txt
-├── db/
-│   └── init/01_init.sql
-├── .env.example
-├── docker-compose.yml
-└── README.md
+```md
+![Bot chat demo](docs/screenshots/bot-chat.png)
+![Backend response demo](docs/screenshots/backend-search.png)
+![Database demo](docs/screenshots/pgadmin-songs.png)
 ```
 
-## Как работает
+## Product Context
 
-1. Пользователь отправляет сообщение в Telegram-бот.
-2. Бот отправляет GET-запрос в backend: `/search?q=<ваш_текст>`.
-3. Backend ищет совпадения в Postgres таблице `songs` по колонке `search_text`.
-4. Бот возвращает список подходящих названий песен.
+### End users
 
-Источник текстов подключен через внешний API `lyrics.ovh`.
-Тексты загружаются в Postgres и используются для поиска.
+- Telegram users who want to quickly find Morgenshtern tracks by lyrics.
+- Developers/instructors who need an educational example of a microservice architecture with a bot, API, and database.
 
-## Подготовка
+### Problem that your product solves for end users
 
-1. Создайте Telegram-бота через BotFather и получите токен.
-2. В корне проекта создайте файл `.env` на основе шаблона:
+- A user remembers a word or lyric line but does not remember the track title.
+- Manual search across all tracks is time-consuming.
+
+### Your solution
+
+- The user sends text to the Telegram bot.
+- The bot calls the backend endpoint `/search?q=...`.
+- The backend searches PostgreSQL for matches and returns a list of track titles.
+- Lyrics are fetched from `lyrics.ovh` and normalized for search.
+
+## Features
+
+### Implemented
+
+- Telegram bot built with `python-telegram-bot`.
+- FastAPI backend (`/health`, `/search`, `/admin/sync-lyrics`).
+- PostgreSQL for storing tracks and lyrics.
+- Automatic/manual lyrics sync from `lyrics.ovh`.
+- Docker Compose container orchestration.
+- pgAdmin for database inspection.
+
+### Not yet implemented
+
+- Caching for popular queries.
+- Pagination and more flexible result sorting.
+- Advanced filters (album, period, language).
+- Automated tests (unit/integration/e2e) and a CI pipeline.
+
+## Usage
+
+1. Create a Telegram bot via BotFather and get a token.
+2. In the project root, create `.env`:
 
 ```bash
 cp .env.example .env
 ```
 
-Если вы на PowerShell:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-3. Откройте `.env` и укажите реальный `TELEGRAM_BOT_TOKEN`.
-4. При необходимости добавьте параметры backend:
+3. Set your token in `.env`:
 
 ```env
+TELEGRAM_BOT_TOKEN=YOUR_REAL_BOT_TOKEN
+```
+
+4. Start the project:
+
+```bash
+docker compose up --build
+```
+
+5. Load lyrics into the database (if `AUTO_SYNC_LYRICS=false`):
+
+```bash
+curl -X POST "http://localhost:8000/admin/sync-lyrics?limit=50&force=true"
+```
+
+6. Open Telegram and send the bot a word or phrase, for example: `money`.
+7. The bot will return a list of matching tracks.
+
+Additionally:
+
+- Backend: `http://localhost:8000`
+- Health check: `http://localhost:8000/health`
+- pgAdmin: `http://localhost:5050`
+
+## Deployment
+
+### OS for VM
+
+- Recommended OS: Ubuntu 24.04 LTS.
+
+### What should be installed on the VM
+
+- `git`
+- `docker`
+- `docker compose` plugin
+- `curl`
+
+Install the basic toolset on Ubuntu 24.04:
+
+```bash
+sudo apt update
+sudo apt install -y git curl ca-certificates
+sudo apt install -y docker.io docker-compose-v2
+sudo usermod -aG docker $USER
+newgrp docker
+docker --version
+docker compose version
+```
+
+### Step-by-step deployment instructions
+
+1. Clone the repository:
+
+```bash
+git clone https://github.com/Zhend0sss/savel.git
+cd savel
+```
+
+2. Create `.env` from the template:
+
+```bash
+cp .env.example .env
+```
+
+3. Open `.env` and set at least:
+
+```env
+TELEGRAM_BOT_TOKEN=YOUR_REAL_BOT_TOKEN
+POSTGRES_DB=morgensearch
+POSTGRES_USER=morgen
+POSTGRES_PASSWORD=morgen
 LYRICS_SOURCE=lyricsovh
 AUTO_SYNC_LYRICS=false
 PGADMIN_DEFAULT_EMAIL=admin@local.dev
 PGADMIN_DEFAULT_PASSWORD=admin
 ```
 
-## Запуск локально через Docker
+4. Start the services:
 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
 
-После старта:
+5. Check backend health:
 
-- backend доступен на `http://localhost:8000`
-- healthcheck backend: `http://localhost:8000/health`
-- pgAdmin: `http://localhost:5050`
+```bash
+curl http://localhost:8000/health
+```
 
-Вход в pgAdmin:
+Expected response:
 
-- email: значение `PGADMIN_DEFAULT_EMAIL`
-- password: значение `PGADMIN_DEFAULT_PASSWORD`
+```json
+{ "status": "ok" }
+```
 
-Подключение сервера Postgres внутри pgAdmin:
-
-- Host name/address: `postgres`
-- Port: `5432`
-- Maintenance database: `${POSTGRES_DB}` (по умолчанию `morgensearch`)
-- Username: `${POSTGRES_USER}` (по умолчанию `morgen`)
-- Password: `${POSTGRES_PASSWORD}` (по умолчанию `morgen`)
-
-## Загрузка текстов из источника
-
-После запуска подтяните тексты в БД:
+6. Run lyrics synchronization:
 
 ```bash
 curl -X POST "http://localhost:8000/admin/sync-lyrics?limit=50&force=true"
 ```
 
-Параметры:
+7. Send a query to the bot and verify the result in Telegram.
 
-- `limit`: сколько песен обработать за вызов
-- `force=true`: перезагрузить тексты даже если поле `search_text` уже заполнено
-
-Если в `.env` выставить `AUTO_SYNC_LYRICS=true`, backend попытается загрузить тексты автоматически при старте.
-
-## Быстрая проверка backend
-
-Пример запроса:
-
-```bash
-curl "http://localhost:8000/search?q=money"
-```
-
-Пример ответа:
-
-```json
-{
-  "artist": "Morgenshtern",
-  "query": "money",
-  "count": 3,
-  "songs": ["Cadillac", "Cristal & МОЁТ", "Yung Hefner"]
-}
-```
-
-## Остановка
+8. Stop and clean up:
 
 ```bash
 docker compose down
-```
-
-Чтобы удалить volume базы данных:
-
-```bash
 docker compose down -v
 ```
-
-## Важно
-
-- База данных инициализируется из `db/init/01_init.sql`.
-- Поиск работает по данным, загруженным из внешнего источника `lyrics.ovh`, и хранится в Postgres.
-- Если в базе старые seed-данные, перезапустите с очисткой volume: `docker compose down -v`, затем `docker compose up --build`.
